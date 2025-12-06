@@ -1,0 +1,13 @@
+services:
+  neo4j:
+    image: neo4j
+    container_name: neo4j
+    ports:
+      - "7474:7474"  # Porta do Browser
+      - "7687:7687"  # Porta bolt
+    environment:
+      - NEO4J_AUTH=neo4j/test  # Usuário: neo4j, Senha: test
+    volumes:
+      - ./neo4j/data:/data
+      - ./neo4j/logs:/logs
+      - ./neo4j/import:/var/lib/neo4j/import
