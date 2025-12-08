@@ -1,0 +1,9 @@
+node_modules
+npm-debug.log
+Dockerfile*
+.dockerignore
+.git
+.gitignore
+neo4j/data
+neo4j/logs
+neo4j/import

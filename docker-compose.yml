@@ -6,8 +6,19 @@ services:
       - "7474:7474"  # Porta do Browser
       - "7687:7687"  # Porta bolt
     environment:
-      - NEO4J_AUTH=neo4j/test  # Usuário: neo4j, Senha: test
+      - NEO4J_AUTH=neo4j/gJnNPBIczexTnDFVSge5L4t6fUWD32nih_pZidisdZU  # Usuário: neo4j, Senha: test
     volumes:
       - ./neo4j/data:/data
       - ./neo4j/logs:/logs
       - ./neo4j/import:/var/lib/neo4j/import
+  api:
+    build: .
+    container_name: node-api
+    ports:
+      - "3010:3010"
+    env_file:
+      - .env
+    environment:
+      - PORT=${PORT:-3010}
+    depends_on:
+      - neo4j

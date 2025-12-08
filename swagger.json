@@ -1,0 +1,145 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Seminario Neo4j API",
+    "version": "1.0.0",
+    "description": "API para demonstrar criação de usuários no Neo4j"
+  },
+  "servers": [
+    { "url": "http://localhost:3010", "description": "Local" }
+  ],
+  "paths": {
+    "/users": {
+      "get": {
+        "summary": "Listar todos os usuários",
+        "responses": {
+          "200": { "description": "Lista de usuários", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UsersCreated" } } } },
+          "500": { "description": "Erro interno" }
+        }
+      },
+      "post": {
+        "summary": "Criar múltiplos usuários",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/UserInput" }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Usuários criados", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UsersCreated" } } } },
+          "500": { "description": "Erro interno" }
+        }
+      }
+    },
+    "/users/common/{tipo}/{valor}": {
+      "get": {
+        "summary": "Buscar usuários por critério comum (city ou interest)",
+        "parameters": [
+          { "name": "tipo", "in": "path", "required": true, "schema": { "type": "string", "enum": ["city", "interest"] } },
+          { "name": "valor", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Usuários encontrados", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UsersCreated" } } } },
+          "400": { "description": "Tipo inválido" },
+          "500": { "description": "Erro interno" }
+        }
+      }
+    },
+    "/users/search": {
+      "get": {
+        "summary": "Buscar usuários por cidade, faixa etária e interesse",
+        "parameters": [
+          { "name": "city", "in": "query", "required": true, "schema": { "type": "string" } },
+          { "name": "minAge", "in": "query", "required": true, "schema": { "type": "integer" } },
+          { "name": "maxAge", "in": "query", "required": true, "schema": { "type": "integer" } },
+          { "name": "interest", "in": "query", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Usuários encontrados", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UsersCreated" } } } },
+          "400": { "description": "Parâmetros inválidos" },
+          "500": { "description": "Erro interno" }
+        }
+      }
+    },
+    "/users/{id}": {
+      "put": {
+        "summary": "Atualizar campos de um usuário pelo ID interno do Neo4j",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "type": "object", "additionalProperties": true }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Usuário atualizado", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UserCreated" } } } },
+          "400": { "description": "Sem campos para atualizar" },
+          "404": { "description": "Usuário não encontrado" },
+          "500": { "description": "Erro interno" }
+        }
+      },
+      "delete": {
+        "summary": "Deletar usuário pelo ID interno do Neo4j",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": { "description": "Usuário deletado" },
+          "404": { "description": "Usuário não encontrado" },
+          "500": { "description": "Erro interno" }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "UserInput": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string" },
+          "age": { "type": "integer" },
+          "email": { "type": "string" },
+          "city": { "type": "string" },
+          "interests": { "type": "array", "items": { "type": "string" } },
+          "createdAt": { "type": "string", "format": "date-time" }
+        },
+        "required": ["name", "email"]
+      },
+      "UserCreated": {
+        "type": "object",
+        "properties": {
+          "user": { "$ref": "#/components/schemas/UserNode" }
+        }
+      },
+      "UsersCreated": {
+        "type": "object",
+        "properties": {
+          "users": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/UserNode" }
+          }
+        }
+      },
+      "UserNode": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string" },
+          "age": { "type": "integer" },
+          "email": { "type": "string" },
+          "city": { "type": "string" },
+          "interests": { "type": "array", "items": { "type": "string" } },
+          "createdAt": { "type": "string", "format": "date-time" }
+        }
+      }
+    }
+  }
+}

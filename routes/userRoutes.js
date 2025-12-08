@@ -16,16 +16,21 @@ router.post('/', async (req, res) => {
       for (const user of input) {
         // Desestruturação dos atributos do usuário
         const { name, age, email, city, interests, createdAt } = user;
+        const payload = { name, age, email, city, interests, createdAt };
+        const props = {};
+        for (const [k, v] of Object.entries(payload)) {
+          if (v !== undefined) props[k] = v;
+        }
+        if (props.createdAt === undefined) props.createdAt = new Date().toISOString();
+        if (props.interests !== undefined && !Array.isArray(props.interests)) {
+          props.interests = [String(props.interests)];
+        }
+
         const result = await session.run(
-          `CREATE (u:User {
-            name: $name, 
-            age: $age, 
-            email: $email, 
-            city: $city, 
-            interests: $interests, 
-            createdAt: $createdAt
-          }) RETURN u`,
-          { name, age, email, city, interests, createdAt }
+          `CREATE (u:User)
+           SET u += $props
+           RETURN u`,
+          { props }
         );
         // Armazena as propriedades do nó criado
         results.push(result.records[0].get('u').properties);
