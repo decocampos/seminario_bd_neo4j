@@ -51,6 +51,34 @@ router.post('/', async (req, res) => {
     }
 });
 
+// 📌 Seguidores em comum (GET /users/:id/common-followers/:otherId)
+router.get('/:id/common-followers/:otherId', async (req, res) => {
+  const { id, otherId } = req.params;
+  const session = driver.session();
+
+  try {
+    const result = await session.run(
+      `MATCH (u1:User), (u2:User)
+       WHERE id(u1) = toInteger($id) AND id(u2) = toInteger($otherId)
+       MATCH (x:User)-[:FOLLOW]->(u1)
+       MATCH (x)-[:FOLLOW]->(u2)
+       RETURN DISTINCT x ORDER BY x.name`,
+      { id, otherId }
+    );
+
+    const common = result.records.map(rec => {
+      const x = rec.get('x');
+      return { id: x.identity.toInt(), ...x.properties };
+    });
+
+    res.json({ commonFollowers: common });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  } finally {
+    await session.close();
+  }
+});
+
   
 // 📌 Listar todos os usuários (GET /users)
 router.get('/', async (req, res) => {
@@ -230,5 +258,477 @@ router.put('/:id', async (req, res) => {
   }
 });
 
+
+// 📌 Seguir um usuário (POST /users/:id/follow/:targetId)
+router.post('/:id/follow/:targetId', async (req, res) => {
+  const { id, targetId } = req.params;
+  const session = driver.session();
+
+  try {
+    const result = await session.run(
+      `MATCH (a:User), (b:User)
+       WHERE id(a) = toInteger($id) AND id(b) = toInteger($targetId)
+       MERGE (a)-[r:FOLLOW]->(b)
+       ON CREATE SET r.since = datetime(), r.type = 'FOLLOW'
+       RETURN a, b, r`,
+      { id, targetId }
+    );
+
+    if (result.records.length === 0) {
+      return res.status(404).json({ error: 'Usuário(s) não encontrado(s).' });
+    }
+
+    const a = result.records[0].get('a');
+    const b = result.records[0].get('b');
+    const r = result.records[0].get('r');
+
+    res.status(201).json({
+      from: { id: a.identity.toInt(), ...a.properties },
+      to: { id: b.identity.toInt(), ...b.properties },
+      relationship: r.properties
+    });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  } finally {
+    await session.close();
+  }
+});
+
+// 📌 Deixar de seguir (DELETE /users/:id/follow/:targetId)
+router.delete('/:id/follow/:targetId', async (req, res) => {
+  const { id, targetId } = req.params;
+  const session = driver.session();
+
+  try {
+    const result = await session.run(
+      `MATCH (a:User)-[r:FOLLOW]->(b:User)
+       WHERE id(a) = toInteger($id) AND id(b) = toInteger($targetId)
+       DELETE r
+       RETURN COUNT(r) AS removed`,
+      { id, targetId }
+    );
+
+    const removed = result.records[0].get('removed').toNumber();
+    if (removed === 0) {
+      return res.status(404).json({ error: 'Relacionamento FOLLOW não encontrado.' });
+    }
+
+    res.json({ message: 'Unfollow realizado com sucesso', removed });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  } finally {
+    await session.close();
+  }
+});
+
+// 📌 Quem o usuário segue (GET /users/:id/following)
+router.get('/:id/following', async (req, res) => {
+  const { id } = req.params;
+  const session = driver.session();
+
+  try {
+    const result = await session.run(
+      `MATCH (a:User)-[r:FOLLOW]->(b:User)
+       WHERE id(a) = toInteger($id)
+       RETURN b, r ORDER BY b.name`,
+      { id }
+    );
+
+    const following = result.records.map(rec => {
+      const b = rec.get('b');
+      return { id: b.identity.toInt(), ...b.properties };
+    });
+
+    res.json({ following });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  } finally {
+    await session.close();
+  }
+});
+
+// 📌 Quem segue o usuário (GET /users/:id/followers)
+router.get('/:id/followers', async (req, res) => {
+  const { id } = req.params;
+  const session = driver.session();
+
+  try {
+    const result = await session.run(
+      `MATCH (a:User)<-[r:FOLLOW]-(b:User)
+       WHERE id(a) = toInteger($id)
+       RETURN b, r ORDER BY b.name`,
+      { id }
+    );
+
+    const followers = result.records.map(rec => {
+      const b = rec.get('b');
+      return { id: b.identity.toInt(), ...b.properties };
+    });
+
+    res.json({ followers });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  } finally {
+    await session.close();
+  }
+});
+
+// 📌 Seguidos em comum (GET /users/:id/common-following/:otherId)
+router.get('/:id/common-following/:otherId', async (req, res) => {
+  const { id, otherId } = req.params;
+  const session = driver.session();
+
+  try {
+    const result = await session.run(
+      `MATCH (u1:User), (u2:User)
+       WHERE id(u1) = toInteger($id) AND id(u2) = toInteger($otherId)
+       MATCH (u1)-[:FOLLOW]->(x:User)
+       MATCH (u2)-[:FOLLOW]->(x)
+       RETURN DISTINCT x ORDER BY x.name`,
+      { id, otherId }
+    );
+
+    const common = result.records.map(rec => {
+      const x = rec.get('x');
+      return { id: x.identity.toInt(), ...x.properties };
+    });
+
+    res.json({ commonFollowing: common });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  } finally {
+    await session.close();
+  }
+});
+
+// 📌 Seguir vários usuários de uma vez (POST /users/follow/bulk)
+// Body pode ser um objeto { userId, targets: [ids] } ou array desses objetos
+router.post('/follow/bulk', async (req, res) => {
+  const input = Array.isArray(req.body) ? req.body : [req.body];
+  const session = driver.session();
+
+  // Validação simples
+  for (const item of input) {
+    if (!item || item.userId === undefined || !Array.isArray(item.targets)) {
+      return res.status(400).json({ error: "Formato inválido. Use { userId, targets: [ids] }" });
+    }
+  }
+
+  try {
+    const result = await session.run(
+      `UNWIND $payload AS row
+       MATCH (a:User) WHERE id(a) = toInteger(row.userId)
+       UNWIND row.targets AS tid
+       MATCH (b:User) WHERE id(b) = toInteger(tid)
+       MERGE (a)-[r:FOLLOW]->(b)
+       ON CREATE SET r.since = datetime(), r.type = 'FOLLOW'
+       RETURN DISTINCT id(a) AS fromId, collect(DISTINCT id(b)) AS toIds`,
+      { payload: input }
+    );
+
+    // Pode haver múltiplas linhas (um por userId)
+    const summary = result.records.map(rec => ({
+      fromId: rec.get('fromId').toNumber ? rec.get('fromId').toNumber() : rec.get('fromId'),
+      toIds: rec.get('toIds').map(v => (v.toNumber ? v.toNumber() : v))
+    }));
+
+    res.status(201).json({ created: summary });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  } finally {
+    await session.close();
+  }
+});
+
+// 📌 Criar um post (tipo Twitter, até 250 chars) (POST /users/:id/posts)
+router.post('/:id/posts', async (req, res) => {
+  const { id } = req.params;
+  const { content } = req.body || {};
+  if (typeof content !== 'string' || content.trim().length === 0) {
+    return res.status(400).json({ error: 'Conteúdo do post é obrigatório.' });
+  }
+  if (content.length > 250) {
+    return res.status(400).json({ error: 'Conteúdo deve ter no máximo 250 caracteres.' });
+  }
+
+  const session = driver.session();
+  try {
+    const result = await session.run(
+      `MATCH (u:User) WHERE id(u) = toInteger($id)
+       CREATE (p:Post { content: $content, createdAt: datetime() })
+       MERGE (u)-[:POSTED { since: datetime() }]->(p)
+       RETURN u, p`,
+      { id, content }
+    );
+
+    if (result.records.length === 0) {
+      return res.status(404).json({ error: 'Usuário não encontrado.' });
+    }
+
+    const p = result.records[0].get('p');
+    const u = result.records[0].get('u');
+    res.status(201).json({
+      user: { id: u.identity.toInt(), ...u.properties },
+      post: { id: p.identity.toInt(), ...p.properties }
+    });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  } finally {
+    await session.close();
+  }
+});
+
+// 📌 Criar vários posts para um usuário (POST /users/:id/posts/bulk)
+// Body: array de objetos { content }
+router.post('/:id/posts/bulk', async (req, res) => {
+  const { id } = req.params;
+  const posts = Array.isArray(req.body) ? req.body : req.body?.posts;
+  if (!Array.isArray(posts) || posts.length === 0) {
+    return res.status(400).json({ error: 'Envie um array de posts em req.body ou { posts: [...] }.' });
+  }
+
+  for (const p of posts) {
+    if (typeof p?.content !== 'string' || p.content.trim().length === 0) {
+      return res.status(400).json({ error: 'Cada post deve ter campo content não vazio.' });
+    }
+    if (p.content.length > 250) {
+      return res.status(400).json({ error: 'Cada conteúdo deve ter no máximo 250 caracteres.' });
+    }
+  }
+
+  const session = driver.session();
+  try {
+    const result = await session.run(
+      `MATCH (u:User) WHERE id(u) = toInteger($id)
+       WITH u, $posts AS posts
+       UNWIND posts AS row
+       CREATE (p:Post { content: row.content, createdAt: datetime() })
+       MERGE (u)-[:POSTED { since: datetime() }]->(p)
+       RETURN id(p) AS postId, p.content AS content`,
+      { id, posts }
+    );
+
+    if (result.records.length === 0) {
+      return res.status(404).json({ error: 'Usuário não encontrado.' });
+    }
+
+    const created = result.records.map(r => ({
+      id: r.get('postId').toNumber ? r.get('postId').toNumber() : r.get('postId'),
+      content: r.get('content')
+    }));
+    res.status(201).json({ posts: created });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  } finally {
+    await session.close();
+  }
+});
+
+// 📌 Comentar em um post (POST /posts/:postId/comments)
+// Body: { userId, text }
+router.post('/posts/:postId/comments', async (req, res) => {
+  const { postId } = req.params;
+  const { userId, text } = req.body || {};
+
+  if (userId === undefined) {
+    return res.status(400).json({ error: 'userId é obrigatório.' });
+  }
+  if (typeof text !== 'string' || text.trim().length === 0) {
+    return res.status(400).json({ error: 'Texto do comentário é obrigatório.' });
+  }
+
+  const session = driver.session();
+  try {
+    const result = await session.run(
+      `MATCH (u:User) WHERE id(u) = toInteger($userId)
+       MATCH (p:Post) WHERE id(p) = toInteger($postId)
+       CREATE (u)-[r:COMMENTED { text: $text, createdAt: datetime() }]->(p)
+       RETURN u, p, r`,
+      { userId, postId, text }
+    );
+
+    if (result.records.length === 0) {
+      return res.status(404).json({ error: 'Usuário ou Post não encontrado.' });
+    }
+
+    const u = result.records[0].get('u');
+    const p = result.records[0].get('p');
+    const r = result.records[0].get('r');
+    res.status(201).json({
+      user: { id: u.identity.toInt(), ...u.properties },
+      post: { id: p.identity.toInt(), ...p.properties },
+      comment: r.properties
+    });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  } finally {
+    await session.close();
+  }
+});
+
+// 📌 Criar vários comentários em vários posts (POST /comments/bulk)
+// Body: array de { postId, userId, text }
+router.post('/comments/bulk', async (req, res) => {
+  const items = Array.isArray(req.body) ? req.body : req.body?.items;
+  if (!Array.isArray(items) || items.length === 0) {
+    return res.status(400).json({ error: 'Envie um array de comentários em req.body ou { items: [...] }.' });
+  }
+
+  for (const c of items) {
+    if (c?.postId === undefined || c?.userId === undefined) {
+      return res.status(400).json({ error: 'Cada item deve conter postId e userId.' });
+    }
+    if (typeof c?.text !== 'string' || c.text.trim().length === 0) {
+      return res.status(400).json({ error: 'Cada item deve conter text não vazio.' });
+    }
+  }
+
+  const session = driver.session();
+  try {
+    const result = await session.run(
+      `UNWIND $items AS row
+       MATCH (u:User) WHERE id(u) = toInteger(row.userId)
+       MATCH (p:Post) WHERE id(p) = toInteger(row.postId)
+       CREATE (u)-[:COMMENTED { text: row.text, createdAt: datetime() }]->(p)
+       RETURN id(u) AS userId, id(p) AS postId`,
+      { items }
+    );
+
+    const created = result.records.map(r => ({
+      userId: r.get('userId').toNumber ? r.get('userId').toNumber() : r.get('userId'),
+      postId: r.get('postId').toNumber ? r.get('postId').toNumber() : r.get('postId')
+    }));
+    res.status(201).json({ comments: created });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  } finally {
+    await session.close();
+  }
+});
+
+// 📌 Listar posts de um usuário com comentários (GET /users/:id/posts)
+router.get('/:id/posts', async (req, res) => {
+  const { id } = req.params;
+  const session = driver.session();
+
+  try {
+    const result = await session.run(
+      `MATCH (u:User) WHERE id(u) = toInteger($id)
+       MATCH (u)-[:POSTED]->(p:Post)
+       OPTIONAL MATCH (c:User)-[cm:COMMENTED]->(p)
+       WITH p, u AS author,
+            collect(CASE WHEN cm IS NULL THEN NULL ELSE { user: c, text: cm.text, createdAt: cm.createdAt } END) AS rawComments
+       WITH p, author, [rc IN rawComments WHERE rc IS NOT NULL] AS comments
+       RETURN p AS post, author, comments
+       ORDER BY post.createdAt DESC`,
+      { id }
+    );
+
+    const posts = result.records.map(r => {
+      const p = r.get('post');
+      const a = r.get('author');
+      const comments = r.get('comments').map(item => ({
+        user: { id: item.user.identity.toInt(), ...item.user.properties },
+        text: item.text,
+        createdAt: item.createdAt
+      }));
+      return {
+        post: { id: p.identity.toInt(), ...p.properties },
+        author: { id: a.identity.toInt(), ...a.properties },
+        comments
+      };
+    });
+
+    res.json({ posts });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  } finally {
+    await session.close();
+  }
+});
+
+// 📌 Feed: posts do próprio usuário e de quem ele segue (GET /users/:id/feed)
+router.get('/:id/feed', async (req, res) => {
+  const { id } = req.params;
+  const session = driver.session();
+
+  try {
+    const result = await session.run(
+      `MATCH (me:User) WHERE id(me) = toInteger($id)
+       MATCH (a:User)-[:POSTED]->(p:Post)
+       WHERE id(a) = toInteger($id) OR (me)-[:FOLLOW]->(a)
+       OPTIONAL MATCH (c:User)-[cm:COMMENTED]->(p)
+       WITH p, a AS author,
+            collect(CASE WHEN cm IS NULL THEN NULL ELSE { user: c, text: cm.text, createdAt: cm.createdAt } END) AS rawComments
+       WITH p, author, [rc IN rawComments WHERE rc IS NOT NULL] AS comments
+        RETURN p AS post, author, comments
+        ORDER BY post.createdAt DESC`,
+      { id }
+    );
+
+    const items = result.records.map(r => {
+      const p = r.get('post');
+      const a = r.get('author');
+      const comments = r.get('comments').map(item => ({
+        user: { id: item.user.identity.toInt(), ...item.user.properties },
+        text: item.text,
+        createdAt: item.createdAt
+      }));
+      return {
+        post: { id: p.identity.toInt(), ...p.properties },
+        author: { id: a.identity.toInt(), ...a.properties },
+        comments
+      };
+    });
+
+    res.json({ feed: items });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  } finally {
+    await session.close();
+  }
+});
+
+// 📌 Obter um post específico com comentários (GET /posts/:postId)
+router.get('/posts/:postId', async (req, res) => {
+  const { postId } = req.params;
+  const session = driver.session();
+
+  try {
+    const result = await session.run(
+      `MATCH (p:Post) WHERE id(p) = toInteger($postId)
+       OPTIONAL MATCH (a:User)-[:POSTED]->(p)
+       OPTIONAL MATCH (c:User)-[cm:COMMENTED]->(p)
+       WITH p, a AS author,
+            collect(CASE WHEN cm IS NULL THEN NULL ELSE { user: c, text: cm.text, createdAt: cm.createdAt } END) AS rawComments
+       WITH p, author, [rc IN rawComments WHERE rc IS NOT NULL] AS comments
+       RETURN p AS post, author, comments`,
+      { postId }
+    );
+
+    if (result.records.length === 0) {
+      return res.status(404).json({ error: 'Post não encontrado.' });
+    }
+
+    const rec = result.records[0];
+    const p = rec.get('post');
+    const a = rec.get('author');
+    const comments = rec.get('comments').map(item => ({
+      user: { id: item.user.identity.toInt(), ...item.user.properties },
+      text: item.text,
+      createdAt: item.createdAt
+    }));
+
+    res.json({
+      post: { id: p.identity.toInt(), ...p.properties },
+      author: a ? { id: a.identity.toInt(), ...a.properties } : null,
+      comments
+    });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  } finally {
+    await session.close();
+  }
+});
 
 module.exports = router;

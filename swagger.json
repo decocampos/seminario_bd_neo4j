@@ -98,6 +98,194 @@
           "500": { "description": "Erro interno" }
         }
       }
+    },
+    "/users/{id}/follow/{targetId}": {
+      "post": {
+        "summary": "Seguir um usuário (FOLLOW)",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } },
+          { "name": "targetId", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "201": { "description": "Relacionamento FOLLOW criado", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FollowActionResponse" } } } },
+          "404": { "description": "Usuário(s) não encontrado(s)" },
+          "500": { "description": "Erro interno" }
+        }
+      },
+      "delete": {
+        "summary": "Deixar de seguir (DELETE FOLLOW)",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } },
+          { "name": "targetId", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": { "description": "Relacionamento FOLLOW removido" },
+          "404": { "description": "Relacionamento não encontrado" },
+          "500": { "description": "Erro interno" }
+        }
+      }
+    },
+    "/users/{id}/following": {
+      "get": {
+        "summary": "Listar quem o usuário segue",
+        "parameters": [ { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } } ],
+        "responses": {
+          "200": { "description": "Lista de usuários seguidos", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UsersCreated" } } } },
+          "500": { "description": "Erro interno" }
+        }
+      }
+    },
+    "/users/{id}/followers": {
+      "get": {
+        "summary": "Listar seguidores de um usuário",
+        "parameters": [ { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } } ],
+        "responses": {
+          "200": { "description": "Lista de seguidores", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UsersCreated" } } } },
+          "500": { "description": "Erro interno" }
+        }
+      }
+    },
+    "/users/{id}/common-following/{otherId}": {
+      "get": {
+        "summary": "Listar seguidos em comum entre dois usuários",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } },
+          { "name": "otherId", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": { "description": "Seguidos em comum", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UsersCreated" } } } },
+          "500": { "description": "Erro interno" }
+        }
+      }
+    },
+    "/users/{id}/common-followers/{otherId}": {
+      "get": {
+        "summary": "Listar seguidores em comum entre dois usuários",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } },
+          { "name": "otherId", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": { "description": "Seguidores em comum", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UsersCreated" } } } },
+          "500": { "description": "Erro interno" }
+        }
+      }
+    },
+    "/users/follow/bulk": {
+      "post": {
+        "summary": "Criar relacionamentos FOLLOW em massa",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  { "$ref": "#/components/schemas/FollowBulkRequest" },
+                  { "type": "array", "items": { "$ref": "#/components/schemas/FollowBulkRequest" } }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Relacionamentos criados", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FollowBulkCreated" } } } },
+          "400": { "description": "Formato inválido" },
+          "500": { "description": "Erro interno" }
+        }
+      }
+    },
+    "/users/{id}/posts": {
+      "post": {
+        "summary": "Criar um post (até 250 caracteres) para um usuário",
+        "parameters": [ { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } } ],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PostInput" } } }
+        },
+        "responses": {
+          "201": { "description": "Post criado", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PostCreated" } } } },
+          "400": { "description": "Conteúdo inválido" },
+          "404": { "description": "Usuário não encontrado" },
+          "500": { "description": "Erro interno" }
+        }
+      }
+    },
+    "/users/{id}/posts/bulk": {
+      "post": {
+        "summary": "Criar vários posts para um usuário",
+        "parameters": [ { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } } ],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PostsBulkInput" } } }
+        },
+        "responses": {
+          "201": { "description": "Posts criados", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PostsCreated" } } } },
+          "400": { "description": "Formato inválido" },
+          "404": { "description": "Usuário não encontrado" },
+          "500": { "description": "Erro interno" }
+        }
+      }
+    },
+    "/posts/{postId}/comments": {
+      "post": {
+        "summary": "Comentar em um post",
+        "parameters": [ { "name": "postId", "in": "path", "required": true, "schema": { "type": "integer" } } ],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentInput" } } }
+        },
+        "responses": {
+          "201": { "description": "Comentário criado", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentCreated" } } } },
+          "400": { "description": "Formato inválido" },
+          "404": { "description": "Usuário ou Post não encontrado" },
+          "500": { "description": "Erro interno" }
+        }
+      }
+    },
+    "/comments/bulk": {
+      "post": {
+        "summary": "Criar vários comentários em vários posts",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentsBulkInput" } } }
+        },
+        "responses": {
+          "201": { "description": "Comentários criados", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentsBulkCreated" } } } },
+          "400": { "description": "Formato inválido" },
+          "500": { "description": "Erro interno" }
+        }
+      }
+    },
+    "/users/{id}/posts": {
+      "get": {
+        "summary": "Listar posts de um usuário com comentários",
+        "parameters": [ { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } } ],
+        "responses": {
+          "200": { "description": "Posts com comentários", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PostsWithCommentsList" } } } },
+          "500": { "description": "Erro interno" }
+        }
+      }
+    },
+    "/users/{id}/feed": {
+      "get": {
+        "summary": "Feed do usuário (próprios e de quem segue)",
+        "parameters": [ { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } } ],
+        "responses": {
+          "200": { "description": "Feed com comentários", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FeedItems" } } } },
+          "500": { "description": "Erro interno" }
+        }
+      }
+    },
+    "/posts/{postId}": {
+      "get": {
+        "summary": "Obter um post com seus comentários",
+        "parameters": [ { "name": "postId", "in": "path", "required": true, "schema": { "type": "integer" } } ],
+        "responses": {
+          "200": { "description": "Post com comentários", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PostWithComments" } } } },
+          "404": { "description": "Post não encontrado" },
+          "500": { "description": "Erro interno" }
+        }
+      }
     }
   },
   "components": {
@@ -138,6 +326,116 @@
           "city": { "type": "string" },
           "interests": { "type": "array", "items": { "type": "string" } },
           "createdAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "FollowRelationship": {
+        "type": "object",
+        "properties": {
+          "since": { "type": "string", "format": "date-time" },
+          "type": { "type": "string", "example": "FOLLOW" }
+        }
+      },
+      "FollowActionResponse": {
+        "type": "object",
+        "properties": {
+          "from": { "$ref": "#/components/schemas/UserNode" },
+          "to": { "$ref": "#/components/schemas/UserNode" },
+          "relationship": { "$ref": "#/components/schemas/FollowRelationship" }
+        }
+      },
+      "FollowBulkRequest": {
+        "type": "object",
+        "properties": {
+          "userId": { "type": "integer" },
+          "targets": { "type": "array", "items": { "type": "integer" } }
+        },
+        "required": ["userId", "targets"]
+      },
+      "FollowBulkCreated": {
+        "type": "object",
+        "properties": {
+          "created": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "fromId": { "type": "integer" },
+                "toIds": { "type": "array", "items": { "type": "integer" } }
+              }
+            }
+          }
+        }
+      },
+      "PostInput": {
+        "type": "object",
+        "properties": { "content": { "type": "string", "maxLength": 250 } },
+        "required": ["content"]
+      },
+      "PostNode": {
+        "type": "object",
+        "properties": { "content": { "type": "string" }, "createdAt": { "type": "string", "format": "date-time" } }
+      },
+      "PostCreated": {
+        "type": "object",
+        "properties": { "user": { "$ref": "#/components/schemas/UserNode" }, "post": { "$ref": "#/components/schemas/PostNode" } }
+      },
+      "PostsBulkInput": {
+        "oneOf": [
+          { "type": "array", "items": { "$ref": "#/components/schemas/PostInput" } },
+          { "type": "object", "properties": { "posts": { "type": "array", "items": { "$ref": "#/components/schemas/PostInput" } } }, "required": ["posts"] }
+        ]
+      },
+      "PostsCreated": {
+        "type": "object",
+        "properties": { "posts": { "type": "array", "items": { "type": "object", "properties": { "id": { "type": "integer" }, "content": { "type": "string" } } } } }
+      },
+      "CommentInput": {
+        "type": "object",
+        "properties": { "userId": { "type": "integer" }, "text": { "type": "string" } },
+        "required": ["userId", "text"]
+      },
+      "CommentCreated": {
+        "type": "object",
+        "properties": { "user": { "$ref": "#/components/schemas/UserNode" }, "post": { "$ref": "#/components/schemas/PostNode" }, "comment": { "type": "object", "properties": { "text": { "type": "string" }, "createdAt": { "type": "string", "format": "date-time" } } } }
+      },
+      "CommentsBulkInput": {
+        "oneOf": [
+          { "type": "array", "items": { "type": "object", "properties": { "postId": { "type": "integer" }, "userId": { "type": "integer" }, "text": { "type": "string" } }, "required": ["postId", "userId", "text"] } },
+          { "type": "object", "properties": { "items": { "type": "array", "items": { "type": "object", "properties": { "postId": { "type": "integer" }, "userId": { "type": "integer" }, "text": { "type": "string" } }, "required": ["postId", "userId", "text"] } } }, "required": ["items"] }
+        ]
+      },
+      "CommentsBulkCreated": {
+        "type": "object",
+        "properties": { "comments": { "type": "array", "items": { "type": "object", "properties": { "userId": { "type": "integer" }, "postId": { "type": "integer" } } } } }
+      },
+      "PostWithComments": {
+        "type": "object",
+        "properties": {
+          "post": { "$ref": "#/components/schemas/PostNode" },
+          "author": { "$ref": "#/components/schemas/UserNode" },
+          "comments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "user": { "$ref": "#/components/schemas/UserNode" },
+                "text": { "type": "string" },
+                "createdAt": { "type": "string", "format": "date-time" }
+              }
+            }
+          }
+        }
+      },
+      "PostsWithCommentsList": {
+        "type": "object",
+        "properties": {
+          "posts": { "type": "array", "items": { "$ref": "#/components/schemas/PostWithComments" } }
+        }
+      },
+      "FeedItems": {
+        "type": "object",
+        "properties": {
+          "feed": { "type": "array", "items": { "$ref": "#/components/schemas/PostWithComments" } }
         }
       }
     }
